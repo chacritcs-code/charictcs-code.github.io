@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ระบบบันทึกข้อมูล LINEV.1 (LIFF)</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background-color: #f0f4f7;
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        #lineprofile {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e6f7ff;
+            border: 1px solid #b3e5fc;
+            border-radius: 8px;
+            display: none;
+        }
+        #profileImage {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin-bottom: 10px;
+            border: 3px solid #00b900;
+        }
+        #status {
+            margin-top: 20px;
+            font-weight: bold;
+            color: #ff0000;
+        }
+        button {
+            margin-top: 10px;
+            padding: 8px 15px;
+            background-color: #00b900;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #009100;
+        }
+        /* Style for Error Box */
+        .error-box {
+            background-color: #ffe0e0;
+            border: 1px solid #ff9999;
+            color: #cc0000;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            text-align: left;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>1.ข้อมูลโปรไฟล์ LINE</h2>
+        <div id="lineprofile">
+            <img id="profileImage" src="https://placehold.co/80x80/cccccc/000000?text=Profile" alt="LINE Profile Image" />
+            <div>
+                สวัสดี <b><span id="profileName">กำลังโหลด...</span></b>
+            </div>
+            <div>UID: <span id="profileUID">กำลังโหลด...</span></div>
+            <p style="font-size: 0.8em; color: #555;">(User ID นี้คือตัวยืนยันตัวตน)</p>
+
+            <button onclick="sendData()">📤 บันทึกข้อมูล</button>
+            <button onclick="logOut()" style="background-color:#f44336;">ออกจากระบบ</button>
+        </div>
+        <div id="status">1.กำลังเชื่อมต่อ LINE...</div>
+        <div id="errorBox" class="error-box" style="display:none;">
+            **เกิดปัญหาในการเชื่อมต่อ:**<br>
+            <span id="errorMessage"></span><br><br>
+            **วิธีแก้เบื้องต้น:** ตรวจสอบ **LIFF ID** และ **Domain(s)** ใน LINE Console ว่าถูกต้องหรือไม่ แล้วลองเปิด LIFF ใหม่จากห้องแชท LINE
+        </div>
+    </div>
+
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <script>
+        // *******************************************************************
+        // 🚨 3 ค่าที่ต้องแก้ไข: กรุณาเปลี่ยนค่าในช่องด้านล่างนี้
+        // *******************************************************************
+        const MY_LIFF_ID = "2008221015-EGPdNkp6"; // 👈 เปลี่ยนเป็น LIFF ID ของคุณ
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycby3wWdyaSn6XmPfR3xUMg0_W9wis6FxmQTbZafxK95a1633AAsLz_eM9j7mnkrWfpxE9w/exec";  // 👈 เปลี่ยนเป็น URL ของ Google Apps Script ของคุณ
+
+        let currentProfile = null;
+
+        const showFatalError = (message) => {
+            document.getElementById('status').style.display = 'none';
+            document.getElementById('errorBox').style.display = 'block';
+            document.getElementById('errorMessage').innerText = message;
+        };
+
+        const logOut = () => {
+            if (liff.isLoggedIn()) {
+                liff.logout();
+                // รีโหลดหน้าเพื่อให้ LIFF เริ่มต้นกระบวนการล็อกอินใหม่
+                window.location.reload(); 
+            }
+        };
+
+        const sendData = async () => {
+            if (!currentProfile) {
+                alert("❌ ยังไม่มีข้อมูลโปรไฟล์");
+                return;
+            }
+
+            // สร้างข้อมูลที่จะส่งไป Google Apps Script (GAS)
+            const data = {
+                userId: currentProfile.userId,
+                displayName: currentProfile.displayName,
+                message: "Data from LIFF v1"
+            };
+
+            document.getElementById('status').innerText = 'กำลังบันทึกข้อมูล...';
+            document.getElementById('status').style.display = 'block';
+
+            try {
+                const res = await fetch(WEB_APP_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(data),
+                    // ป้องกันการ Cache ในบางเบราว์เซอร์
+                    cache: 'no-cache' 
+                });
+                
+                const result = await res.json();
+                
+                if (result.status === 'success') {
+                    alert("📌 บันทึกข้อมูลเรียบร้อยแล้ว! (Timestamp: " + new Date().toLocaleTimeString() + ")");
+                } else {
+                    // หาก GAS ตอบกลับมาว่าไม่สำเร็จ
+                    alert("❌ บันทึกข้อมูลล้มเหลว: " + result.message);
+                }
+
+                document.getElementById('status').style.display = 'none';
+
+            } catch (err) {
+                // หากเกิดข้อผิดพลาดในการเชื่อมต่อ (Network Error, CORS)
+                document.getElementById('status').style.display = 'none';
+                console.error("❌ ส่งข้อมูลล้มเหลว:", err);
+                alert("❌ เกิดข้อผิดพลาดในการส่งข้อมูล: ตรวจสอบ URL และ Network");
+            }
+        };
+
+        // *******************************************************************
+        // 📌 ฟังก์ชันหลัก: การเริ่มต้น LIFF และการล็อกอิน
+        // *******************************************************************
+        const main = () => {
+            const statusElement = document.getElementById('status');
+            const profileElement = document.getElementById('lineprofile');
+
+            statusElement.innerText = '1.กำลังเชื่อมต่อ LINE...';
+            profileElement.style.display = "none";
+            document.getElementById('errorBox').style.display = 'none';
+
+            liff.init({ liffId: MY_LIFF_ID })
+                .then(async () => {
+                    // 🚩 ขั้นตอนที่ 1: ตรวจสอบการล็อกอิน
+                    if (!liff.isLoggedIn()) {
+                        statusElement.innerText = 'ยังไม่ได้ล็อกอิน: กำลังเปลี่ยนไปหน้าล็อกอิน...';
+                        // บังคับเปลี่ยนไปหน้าล็อกอินของ LINE
+                        liff.login();
+                        return;
+                    }
+
+                    // 🚩 ขั้นตอนที่ 2: ล็อกอินสำเร็จและดึงโปรไฟล์
+                    statusElement.innerText = 'ล็อกอินสำเร็จ กำลังดึงข้อมูลโปรไฟล์...';
+                    
+                    try {
+                        const profile = await liff.getProfile();
+                        currentProfile = profile;
+
+                        document.getElementById("profileImage").src = profile.pictureUrl || 'https://placehold.co/80x80/cccccc/000000?text=No+Img';
+                        document.getElementById("profileName").innerText = profile.displayName;
+                        document.getElementById("profileUID").innerText = profile.userId;
+
+                        profileElement.style.display = "block";
+                        statusElement.style.display = "none";
+                        console.log("✅ LIFF Connected, Profile Loaded:", profile);
+
+                    } catch (profileError) {
+                        // ข้อผิดพลาดในการดึงโปรไฟล์ (เช่น ผู้ใช้ไม่อนุญาตสิทธิ์)
+                        showFatalError(`ดึงโปรไฟล์ล้มเหลว: ${profileError.message}. ตรวจสอบการขอสิทธิ์`);
+                    }
+                })
+                .catch((err) => {
+                    // 🚩 ขั้นตอนที่ 3: การจัดการข้อผิดพลาดในการเริ่มต้น LIFF
+                    showFatalError(`LIFF init error: ${err.message}`);
+                    console.error("LIFF Initialization Failed:", err);
+                });
+        };
+
+        document.addEventListener('DOMContentLoaded', main);
+    </script>
+</body>
+</html>
